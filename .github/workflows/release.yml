@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_type }}-${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+
+      - name: Test
+        run: |
+          go test ./...
+          go vet ./...
+
+      - name: Set release version
+        id: release
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+            version="${tag#v}"
+          else
+            tag="master-$GITHUB_SHA"
+            version="$tag"
+          fi
+          printf 'tag=%s\nversion=%s\n' "$tag" "$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build release archives
+        shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          mkdir -p dist
+          for target_os in linux darwin; do
+            for target_arch in amd64 arm64; do
+              archive="aisg-${target_os}-${target_arch}"
+              stage="$RUNNER_TEMP/$archive"
+              mkdir -p "$stage"
+              GOOS="$target_os" GOARCH="$target_arch" go build -trimpath \
+                -ldflags "-s -w -X main.version=$VERSION" -o "$stage/aisg" .
+              cp README.md LICENSE LICENSE.upstream "$stage/"
+              tar -C "$RUNNER_TEMP" -czf "dist/$archive.tar.gz" "$archive"
+            done
+          done
+          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-assets
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-assets
+          path: dist
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          assets=(dist/*.tar.gz dist/SHA256SUMS)
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" == true ]]; then
+              gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+              gh release edit "$RELEASE_TAG" --draft=false
+            else
+              printf 'Release %s is already published.\n' "$RELEASE_TAG"
+            fi
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            gh release create --verify-tag --title "aisg $RELEASE_TAG" --notes-from-tag \
+              "$RELEASE_TAG" "${assets[@]}"
+          else
+            gh release create --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "aisg master (${GITHUB_SHA:0:12})" \
+              --notes "Build from master commit $GITHUB_SHA." "$RELEASE_TAG" "${assets[@]}"
+          fi

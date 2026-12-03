@@ -1,0 +1,135 @@
+#compdef aisg
+
+_aisg_load_profiles() {
+  local output
+  output=$(command "$aisg_bin" __complete profiles "$aisg_provider" 2>/dev/null) || return 1
+  if [[ -n $output ]]; then
+    profiles=("${(@f)output}")
+  fi
+}
+
+_aisg_profiles() {
+  local -a profiles
+  _aisg_load_profiles || return 1
+  (( $#profiles )) || return 1
+  _describe 'profile' profiles "$@"
+}
+
+_aisg_launch_profiles() {
+  local -a profiles
+  local expl
+  _aisg_load_profiles || return 1
+  if (( ! $#profiles )); then
+    [[ -z $PREFIX ]] || return 1
+    _message -r "No saved $aisg_provider profiles. Use 'aisg add $aisg_provider NAME'."
+    return 0
+  fi
+  _wanted profiles expl 'saved profile' compadd -Q -P '--profile ' -a profiles || return 1
+  if (( $#profiles > 1 )) && [[ -z $PREFIX ]]; then
+    compstate[list]='list force'
+  fi
+  return 0
+}
+
+_aisg() {
+  local aisg_bin=$words[1]
+  local context state state_descr aisg_provider arg
+  local -a line flags
+  local -A opt_args
+  local -a commands=(
+    'add:Create a profile and sign in'
+    'login:Sign in again'
+    'import:Save the current local CLI login'
+    'remove:Delete a profile'
+    'switch:Set a default profile'
+    'list:List profiles and defaults'
+    'status:Show local credential and recovery status'
+    'passwd:Change a profile password'
+    'backup:Save profiles to an encrypted file'
+    'restore:Restore profiles from a backup'
+    'encrypt:Encrypt existing credentials'
+    'doctor:Check installed CLIs and storage'
+    'completion:Print shell completion'
+    'help:Show help'
+    'claude:Launch Claude Code'
+    'codex:Launch Codex'
+    'opencode:Launch OpenCode'
+    'agy:Launch Antigravity CLI'
+  )
+  local provider_arg='1:provider:(claude codex opencode agy)'
+
+  _arguments -C \
+    '(-h --help --version)'{-h,--help}'[Show help]' \
+    '(-h --help --version)--version[Show version]' \
+    '1:command:->command' \
+    '*::argument:->arguments'
+
+  case $state in
+    command)
+      _describe 'aisg command' commands
+      ;;
+    arguments)
+      case $words[1] in
+        add|login|import|remove|switch|encrypt|passwd)
+          for arg in "${words[@]:1}"; do
+            [[ $arg == -* ]] && continue
+            aisg_provider=$arg
+            break
+          done
+          flags=('(-h --help)'{-h,--help}'[Show help]')
+          case $words[1] in
+            add|login)
+              case $aisg_provider in
+                claude) flags+=('--paste[Paste a Claude subscription token]') ;;
+                codex)
+                  flags+=(
+                    '(--device --device-code)--device-code[Sign in with a device code]'
+                    '(--device --device-code)--device[Sign in with a device code]'
+                  )
+                  ;;
+              esac
+              [[ $words[1] == add ]] && flags+=('--no-login[Create the profile without signing in]')
+              ;;
+            remove) flags+=('--yes[Skip confirmation]') ;;
+          esac
+          case $words[1] in
+            add|import) _arguments "$flags[@]" "$provider_arg" '2:profile name:_message "profile name"' ;;
+            *) _arguments "$flags[@]" "$provider_arg" '2:profile:_aisg_profiles' ;;
+          esac
+          ;;
+        claude|codex|opencode|agy)
+          aisg_provider=$words[1]
+          if (( CURRENT == 2 )) && [[ $PREFIX != -* && -z $SUFFIX ]]; then
+            _aisg_launch_profiles && return 0
+          fi
+          _arguments -S \
+            '(--pick)--profile=[Select a profile]:profile:_aisg_profiles' \
+            '(--profile)--pick[Pick a profile interactively]' \
+            '*:provider argument:_files'
+          ;;
+        list|status)
+          _arguments '(-h --help --json)'{-h,--help}'[Show help]' \
+            '(-h --help --json)--json[Print JSON]'
+          ;;
+        backup|restore)
+          _arguments '(-h --help)'{-h,--help}'[Show help]' '1:backup file:_files'
+          ;;
+        completion)
+          _arguments '(-h --help)'{-h,--help}'[Show help]' '1:shell:(zsh)'
+          ;;
+        doctor)
+          _arguments '(-h --help)'{-h,--help}'[Show help]'
+          ;;
+      esac
+      ;;
+  esac
+}
+
+if (( $+compstate )); then
+  _aisg "$@"
+elif (( $+functions[compdef] )); then
+  compdef _aisg aisg
+else
+  autoload -Uz compinit
+  compinit && compdef _aisg aisg
+fi
