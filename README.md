@@ -52,6 +52,7 @@ aisg add agy personal
 aisg list
 aisg switch codex work
 aisg codex
+aisg codex work
 aisg claude --profile work
 aisg codex --pick -- exec "Review this project"
 aisg opencode --profile work
@@ -62,7 +63,7 @@ On first sign-in, choose a profile password and enter it again to confirm. Later
 
 Claude runs `claude setup-token` and asks you to paste the token it generates. Use `--paste` if you already have one and `aisg login claude NAME` when it expires. Codex starts its regular ChatGPT sign-in by default. OpenCode opens its `auth login` picker. Antigravity CLI opens its own Google sign-in. Finish sign-in and exit Antigravity CLI to save it. To change the Google account in an existing profile, run `aisg login agy NAME` and use `/logout`, then sign in again inside Antigravity CLI. All providers support `--no-login` when you only want to create a profile. [Claude Code authentication](https://code.claude.com/docs/en/authentication) · [Codex authentication](https://developers.openai.com/codex/auth) · [OpenCode authentication](https://opencode.ai/docs/cli/providers) · [Antigravity authentication](https://antigravity.google/docs/install)
 
-The first profile for each provider becomes its default. Run `aisg` for the provider and profile picker, or `aisg switch PROVIDER` for a provider's default picker. Use `--profile NAME` or `--pick` to choose an account for a single launch. Put provider flags after `--` so they reach the provider unchanged.
+The first profile for each provider becomes its default. Run `aisg` for the provider and profile picker, or `aisg switch PROVIDER` for a provider's default picker. Use `aisg PROVIDER NAME`, `--profile NAME`, or `--pick` to choose an account for a single launch. Put provider arguments after `--`, as in `aisg codex -- exec "Review this project"`.
 
 ### Codex device-code sign-in
 

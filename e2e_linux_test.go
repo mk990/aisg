@@ -362,7 +362,10 @@ func TestProvidersEndToEnd(t *testing.T) {
 	create(c, "codex/work")
 	c.finish(0)
 	codexBefore := checkVault("codex", "work", "auth.json", "fake-codex-original")
-	c = run("codex", "--profile", "work", "--", "exec", "test prompt")
+	if output := run("codex", "missing").finish(1); !strings.Contains(output, `unknown codex profile "missing"`) || strings.Contains(output, "Password for ") {
+		t.Fatalf("expected an unknown profile error before unlocking: %q", output)
+	}
+	c = run("codex", "work", "--", "exec", "test prompt")
 	unlock(c, "codex/work")
 	c.finish(23)
 	if bytes.Equal(codexBefore, checkVault("codex", "work", "auth.json", "fake-codex-refreshed")) {

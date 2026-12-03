@@ -35,7 +35,7 @@ const usage = `Usage: aisg [command]
   aisg encrypt PROVIDER NAME          Encrypt existing credentials without launching
   aisg doctor                        Check installed CLIs and storage
   aisg completion zsh                Print the zsh completion script
-  aisg PROVIDER [--profile NAME | --pick] [-- PROVIDER_ARGS...]
+  aisg PROVIDER [NAME | --profile NAME | --pick] [-- PROVIDER_ARGS...]
   aisg --version
 
 Providers: claude, codex, opencode, agy
@@ -90,7 +90,18 @@ func parse(args []string) (request, error) {
 			case strings.HasPrefix(arg, "-"):
 				return req, fmt.Errorf("unknown option %q; pass provider options after --", arg)
 			default:
-				req.args = append([]string{arg}, args...)
+				if req.name != "" || req.pick {
+					req.args = append([]string{arg}, args...)
+					return req, nil
+				}
+				if !profileName.MatchString(arg) {
+					return req, fmt.Errorf("invalid profile name %q; pass provider arguments after --", arg)
+				}
+				req.name = arg
+				if len(args) > 0 && args[0] == "--" {
+					args = args[1:]
+				}
+				req.args = args
 				return req, nil
 			}
 		}
@@ -294,7 +305,7 @@ func (a app) run(req request) (int, error) {
 		}
 	}
 	if !slices.Contains(names, req.name) {
-		return 1, fmt.Errorf("unknown %s profile; see 'aisg list'", req.provider)
+		return 1, fmt.Errorf("unknown %s profile %q; see 'aisg list'", req.provider, req.name)
 	}
 	if req.command == "switch" {
 		err := s.updateIndex(func(data *index) error {
