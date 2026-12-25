@@ -1,4 +1,4 @@
-module aisg
+module github.com/mk990/aisg
 
 go 1.24.0
 

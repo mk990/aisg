@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +18,17 @@ import (
 	"golang.org/x/term"
 )
 
-var version = "1.0.0"
+var version string
+
+func init() {
+	if version != "" {
+		return
+	}
+	version = "devel"
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		version = strings.TrimPrefix(info.Main.Version, "v")
+	}
+}
 
 const usage = `Usage: aisg [command]
 

@@ -2,9 +2,20 @@
 
 `aisg` launches Claude Code, Codex, OpenCode, or Google Antigravity CLI with the account you choose. Each profile has a separate password, configuration, and session history. The switcher builds to a single Go executable for Linux, macOS, and WSL.
 
-## Build and install
+## Install
 
 Use Go 1.24 or newer. Install the CLIs you want to use. [Claude Code](https://code.claude.com/docs/en/setup) · [Codex CLI](https://developers.openai.com/codex/cli) · [OpenCode v2](https://opencode.ai/docs) · [Antigravity CLI](https://antigravity.google/docs/getting-started)
+
+Install or update `aisg` from GitHub with Go.
+
+```sh
+go install github.com/mk990/aisg@latest
+aisg doctor
+```
+
+If your shell cannot find `aisg`, add the directory shown by `go env GOBIN` to your `PATH`. If that setting is empty, Go uses `$(go env GOPATH)/bin`.
+
+### Build from a local checkout
 
 ```sh
 CGO_ENABLED=0 go build -o aisg .
