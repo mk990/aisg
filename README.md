@@ -26,6 +26,21 @@ aisg doctor
 
 Add `~/.local/bin` to your `PATH` if needed.
 
+### Bash and Fish completion
+
+For Bash, add this line to `~/.bashrc`.
+
+```bash
+source <(aisg completion bash)
+```
+
+For Fish, install the script in your completions directory.
+
+```fish
+mkdir -p ~/.config/fish/completions
+aisg completion fish > ~/.config/fish/completions/aisg.fish
+```
+
 ### Zsh completion
 
 Add this to `~/.zshrc` after your completion setup, or run it in the current shell:
@@ -75,6 +90,14 @@ On first sign-in, choose a profile password and enter it again to confirm. Later
 Claude runs `claude setup-token` and asks you to paste the token it generates. Use `--paste` if you already have one and `aisg login claude NAME` when it expires. Codex starts its regular ChatGPT sign-in by default. OpenCode opens its `auth login` picker. Antigravity CLI opens its own Google sign-in. Finish sign-in and exit Antigravity CLI to save it. To change the Google account in an existing profile, run `aisg login agy NAME` and use `/logout`, then sign in again inside Antigravity CLI. All providers support `--no-login` when you only want to create a profile. [Claude Code authentication](https://code.claude.com/docs/en/authentication) · [Codex authentication](https://developers.openai.com/codex/auth) · [OpenCode authentication](https://opencode.ai/docs/cli/providers) · [Antigravity authentication](https://antigravity.google/docs/install)
 
 The first profile for each provider becomes its default. Run `aisg` for the provider and profile picker, or `aisg switch PROVIDER` for a provider's default picker. Use `aisg PROVIDER NAME`, `--profile NAME`, or `--pick` to choose an account for a single launch. Put provider arguments after `--`, as in `aisg codex -- exec "Review this project"`.
+
+In the picker, use ↑ and ↓ to cycle through choices, then press Enter. You can also type a name or number. Escape or Ctrl+C cancels. The current default has a star. Run `aisg` and select `+ Add account` to create a profile and start sign-in. In a basic terminal (`TERM=dumb`), enter a name or number, or type `q` to cancel.
+
+### JSON reports
+
+- `aisg list --json` returns the profile index with version, profiles, and defaults.
+- `aisg status --json` returns an array with provider, name, default, and status for each profile.
+- `aisg doctor --json` returns the storage directory, Go version, and a providers object mapping each CLI to its executable path or `null`. It exits with status 1 if any CLI is missing, even when the report was written successfully.
 
 ### Codex device-code sign-in
 
@@ -144,7 +167,7 @@ go test ./...
 go vet ./...
 ```
 
-On Linux the end-to-end tests use a pseudo-terminal, a temporary profile store, and fake provider CLIs. They run without real accounts or network requests.
+Portable tests cover profile locking, backup and restore, invalid indexes, picker input, JSON reports, and completion candidates on macOS and Linux. On Linux the end-to-end tests use a pseudo-terminal, a temporary profile store, and fake provider CLIs. They run without real accounts or network requests.
 
 ## Releases
 

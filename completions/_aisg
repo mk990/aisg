@@ -107,7 +107,7 @@ _aisg() {
             '(--profile)--pick[Pick a profile interactively]' \
             '*:provider argument:_files'
           ;;
-        list|status)
+        list|status|doctor)
           _arguments '(-h --help --json)'{-h,--help}'[Show help]' \
             '(-h --help --json)--json[Print JSON]'
           ;;
@@ -115,10 +115,7 @@ _aisg() {
           _arguments '(-h --help)'{-h,--help}'[Show help]' '1:backup file:_files'
           ;;
         completion)
-          _arguments '(-h --help)'{-h,--help}'[Show help]' '1:shell:(zsh)'
-          ;;
-        doctor)
-          _arguments '(-h --help)'{-h,--help}'[Show help]'
+          _arguments '(-h --help)'{-h,--help}'[Show help]' '1:shell:(zsh bash fish)'
           ;;
       esac
       ;;

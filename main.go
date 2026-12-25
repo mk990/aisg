@@ -44,8 +44,8 @@ const usage = `Usage: aisg [command]
   aisg backup FILE                    Save profiles to a password-encrypted file
   aisg restore FILE                   Restore profiles from a backup
   aisg encrypt PROVIDER NAME          Encrypt existing credentials without launching
-  aisg doctor                        Check installed CLIs and storage
-  aisg completion zsh                Print the zsh completion script
+  aisg doctor [--json]               Check installed CLIs and storage
+  aisg completion zsh|bash|fish      Print shell completion
   aisg PROVIDER [NAME | --profile NAME | --pick] [-- PROVIDER_ARGS...]
   aisg --version
 
@@ -66,7 +66,7 @@ type app struct {
 type request struct {
 	action
 	pick, json, noLogin, yes bool
-	file                     string
+	file, shell              string
 }
 
 func parse(args []string) (request, error) {
@@ -162,10 +162,16 @@ func parse(args []string) (request, error) {
 	case "completion":
 		if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
 			req.command = "help"
-		} else if !slices.Equal(args, []string{"zsh"}) {
-			return req, errors.New("usage: aisg completion zsh")
+		} else if len(args) != 1 || completions[args[0]] == "" {
+			return req, errors.New("usage: aisg completion zsh|bash|fish")
+		} else {
+			req.shell = args[0]
 		}
 	case "__complete":
+		if len(args) > 0 && args[0] == "words" {
+			req.args = args
+			return req, nil
+		}
 		if len(args) != 2 || args[0] != "profiles" || !slices.Contains(providers, args[1]) {
 			return req, errors.New("invalid completion request")
 		}
@@ -179,7 +185,7 @@ func parse(args []string) (request, error) {
 			req.file = args[0]
 		}
 	case "list", "status", "doctor", "--version", "help", "-h", "--help":
-		if len(args) == 1 && (req.command == "list" || req.command == "status") && args[0] == "--json" {
+		if len(args) == 1 && (req.command == "list" || req.command == "status" || req.command == "doctor") && args[0] == "--json" {
 			req.json = true
 		} else if len(args) == 1 && (req.command == "list" || req.command == "status" || req.command == "doctor") && (args[0] == "-h" || args[0] == "--help") {
 			req.command = "help"
@@ -195,6 +201,9 @@ func parse(args []string) (request, error) {
 func (a app) choose(options []string, title, selected string) (string, error) {
 	if !term.IsTerminal(int(a.in.Fd())) {
 		return "", errors.New("interactive selection requires a terminal; specify a profile name")
+	}
+	if term.IsTerminal(int(a.err.Fd())) && os.Getenv("TERM") != "dumb" {
+		return a.pick(options, title, selected)
 	}
 	fmt.Fprintf(a.err, "\n%s\n\n", title)
 	for i, name := range options {
@@ -236,27 +245,42 @@ func (a app) run(req request) (int, error) {
 		fmt.Fprintln(a.out, version)
 		return 0, nil
 	case "completion":
-		_, err := io.WriteString(a.out, zshCompletion)
+		_, err := io.WriteString(a.out, completions[req.shell])
 		return 0, err
 	case "__complete":
+		if len(req.args) > 0 {
+			return 0, a.completeWords(req.args[1:])
+		}
 		return 0, a.completeProfiles(req.provider)
 	}
 	s, err := openStore()
 	if err != nil {
 		return 1, err
 	}
+	interactiveLaunch := req.command == ""
 	switch req.command {
 	case "doctor":
 		status := 0
+		paths := make(map[string]*string)
 		for _, provider := range providers {
 			path, err := exec.LookPath(provider)
 			if err != nil {
+				paths[provider] = nil
 				path, status = "not installed", 1
+			} else {
+				paths[provider] = &path
 			}
-			fmt.Fprintf(a.out, "%-8s %s\n", provider, path)
+			if !req.json {
+				if _, err := fmt.Fprintf(a.out, "%-8s %s\n", provider, path); err != nil {
+					return 1, err
+				}
+			}
 		}
-		fmt.Fprintf(a.out, "Storage  %s\nGo       %s\n", s.root, runtime.Version())
-		return status, nil
+		if req.json {
+			return status, json.NewEncoder(a.out).Encode(map[string]any{"providers": paths, "storage": s.root, "go": runtime.Version()})
+		}
+		_, err = fmt.Fprintf(a.out, "Storage  %s\nGo       %s\n", s.root, runtime.Version())
+		return status, err
 	case "add":
 		if err := s.add(req.provider, req.name); err != nil {
 			return 1, err
@@ -303,6 +327,10 @@ func (a app) run(req request) (int, error) {
 		return 0, a.list(data, req.json)
 	}
 	names := data.Profiles[req.provider]
+	const create = "+ Add account"
+	if interactiveLaunch {
+		names = append(slices.Clone(names), create)
+	}
 	if len(names) == 0 {
 		return 1, fmt.Errorf("no %s profiles; start with: aisg add %s personal", req.provider, req.provider)
 	}
@@ -314,6 +342,9 @@ func (a app) run(req request) (int, error) {
 				return 1, err
 			}
 		}
+	}
+	if interactiveLaunch && req.name == create {
+		return a.addFromPicker(req.provider)
 	}
 	if !slices.Contains(names, req.name) {
 		return 1, fmt.Errorf("unknown %s profile %q; see 'aisg list'", req.provider, req.name)

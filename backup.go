@@ -176,14 +176,20 @@ func (s store) restoreProfiles(snapshot profileBackup, transaction string) (int,
 	}
 	for _, target := range targets {
 		if err := target.stage(); err != nil {
-			return 0, err
+			return 0, fmt.Errorf("staging %s: %w", target.dir, err)
 		}
 	}
 	if err := s.writeIndex(data); err != nil {
 		return 0, err
 	}
+	var cleanup error
 	for _, target := range targets {
-		_ = os.Remove(filepath.Join(target.dir, restoreMarker))
+		if err := os.Remove(filepath.Join(target.dir, restoreMarker)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			cleanup = errors.Join(cleanup, err)
+		}
+	}
+	if cleanup != nil {
+		return len(targets), fmt.Errorf("restored %d profile(s), but could not remove restore markers: %w", len(targets), cleanup)
 	}
 	return len(targets), nil
 }
